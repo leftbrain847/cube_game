@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Cube runner</title>
+<meta name="claude:search" content="A fast 3D arcade game where you steer a low-flying arrow ship through an endless field of cubes. Hold the left or right side of the screen (or use arrow keys) to bank and dodge; speed, density and colors change every level, with wall slaloms and winding corridors. Flat-shaded low-poly look in the spirit of classic cube-dodging phone games.">
+<meta name="theme-color" content="#fbf6ee">
+<link rel="icon" href="data:,">
+<style>
+:root{--ink:#1b1b22;--accent:#ff5a36;--sky:#f4efe6;--card:rgba(255,255,255,.86);--cardInk:#1b1b22;
+  --f:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--sky);color:var(--ink);font:16px/1.4 var(--f);
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;overscroll-behavior:none}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+#hud{position:fixed;inset:0;pointer-events:none;padding:calc(12px + var(--st)) calc(14px + var(--sr)) calc(12px + var(--sb)) calc(14px + var(--sl))}
+#score{font-weight:800;font-size:clamp(34px,9vw,52px);line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+#meta{display:flex;gap:10px;align-items:center;margin-top:6px;font-weight:600;font-size:14px;opacity:.85}
+#lvl{background:var(--ink);color:var(--sky);padding:2px 9px;border-radius:999px}
+#combo{color:var(--accent);font-weight:800}
+#pauseBtn{pointer-events:auto;position:absolute;top:calc(10px + var(--st));right:calc(10px + var(--sr));width:48px;height:48px;border-radius:50%;
+  border:0;background:color-mix(in srgb,var(--ink) 14%,transparent);display:grid;place-items:center}
+#pauseBtn svg{width:20px;height:20px;fill:var(--ink)}
+#toast{position:absolute;left:0;right:0;top:30%;text-align:center;font-weight:900;font-size:clamp(28px,8vw,48px);letter-spacing:-.02em;
+  opacity:0;transform:scale(.9);transition:opacity .25s,transform .25s}
+#toast.on{opacity:1;transform:scale(1)}
+#toast small{display:block;font-size:15px;font-weight:700;opacity:.8;letter-spacing:0}
+.pop{position:absolute;font-weight:900;font-size:20px;color:var(--accent);text-shadow:0 1px 0 rgba(0,0,0,.15);animation:pop .8s ease-out forwards;white-space:nowrap}
+@keyframes pop{from{opacity:1;transform:translate(-50%,0) scale(1.15)}to{opacity:0;transform:translate(-50%,-46px) scale(.9)}}
+.side{position:absolute;top:0;bottom:0;width:50%;opacity:0;transition:opacity .12s}
+.side.on{opacity:1}
+#sideL{left:0;background:linear-gradient(90deg,color-mix(in srgb,var(--ink) 14%,transparent),transparent 40%)}
+#sideR{right:0;background:linear-gradient(270deg,color-mix(in srgb,var(--ink) 14%,transparent),transparent 40%)}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .5s}
+</style>
+<canvas id="gl" aria-label="Game view"></canvas>
+<div id="hud" hidden>
+  <div class="side" id="sideL"></div><div class="side" id="sideR"></div>
+  <div id="score">0</div>
+  <div id="meta"><span id="lvl">Level 1</span><span id="combo"></span></div>
+  <button id="pauseBtn" aria-label="Pause"><svg viewBox="0 0 20 20"><rect x="4" y="3" width="4" height="14" rx="1"/><rect x="12" y="3" width="4" height="14" rx="1"/></svg></button>
+  <div id="toast"></div>
+</div>
+<div id="flash"></div>
+
+<style>
+.ov{position:fixed;inset:0;display:grid;place-items:center;padding:calc(20px + var(--st)) 20px calc(20px + var(--sb));background:color-mix(in srgb,var(--sky) 35%,transparent)}
+.ov[hidden]{display:none}
+#startOv{align-items:end}
+.ov{overflow:auto}
+@media (max-height:540px){.card{padding:14px 16px}.card h1{font-size:34px}.card>p:first-of-type,.label,.hint{display:none}.big{margin-top:10px;min-height:48px}.row{margin-top:8px}.final{font-size:44px}.stats{margin-top:8px}.stats div{padding:6px 4px}}
+.card{width:min(380px,100%);background:var(--card);color:var(--cardInk);border-radius:22px;padding:26px 22px 22px;text-align:center;
+  box-shadow:0 20px 60px rgba(0,0,0,.18);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.card h1{margin:0;font-size:clamp(40px,12vw,56px);line-height:1;font-weight:900;letter-spacing:-.04em}
+.card h1 b{color:var(--accent)}
+.card h2{margin:0;font-size:22px;font-weight:800}
+.card p{margin:8px 0 0;opacity:.75}
+.big{display:block;width:100%;margin-top:20px;min-height:56px;border:0;border-radius:16px;background:var(--accent);color:#fff;font-size:19px;font-weight:800}
+.big[disabled]{opacity:.55}
+.row{display:flex;gap:8px;margin-top:14px}
+.row button{flex:1;min-height:44px;border-radius:12px;border:2px solid color-mix(in srgb,var(--cardInk) 18%,transparent);background:transparent;font-weight:700;font-size:15px}
+.row button[aria-pressed=true]{border-color:var(--cardInk);background:var(--cardInk);color:var(--card)}
+.label{margin-top:16px;font-size:13px;font-weight:700;opacity:.6;text-align:left}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px}
+.stats div{background:color-mix(in srgb,var(--cardInk) 7%,transparent);border-radius:12px;padding:10px 4px}
+.stats b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.stats span{font-size:12px;opacity:.7}
+.final{font-size:64px;font-weight:900;letter-spacing:-.04em;line-height:1;margin-top:8px;font-variant-numeric:tabular-nums}
+.nb{display:inline-block;margin-top:8px;background:var(--accent);color:#fff;border-radius:999px;padding:3px 12px;font-weight:800;font-size:14px}
+.hint{margin-top:12px;font-size:13px;opacity:.65}
+.ghost{margin-top:10px;min-height:44px;width:100%;border:0;background:transparent;font-weight:700;opacity:.75}
+</style>
+<div class="ov" id="startOv">
+  <div class="card">
+    <h1>Cube<b>run</b></h1>
+    <p>Bank through the field. Graze cubes for bonus points.</p>
+    <p id="bestStart"></p>
+    <div class="label">Steering</div>
+    <div class="row" id="ctrlRow">
+      <button data-c="touch" aria-pressed="true">Touch</button>
+      <button data-c="tilt" aria-pressed="false">Tilt</button>
+    </div>
+    <div class="row">
+      <button id="soundBtn" aria-pressed="true">Sound on</button>
+    </div>
+    <button class="big" id="playBtn" disabled>Loading…</button>
+    <div class="hint" id="ctrlHint">Hold the left or right side of the screen. Keys: ← → or A D.</div>
+  </div>
+</div>
+
+<div class="ov" id="pauseOv" hidden>
+  <div class="card">
+    <h2>Paused</h2>
+    <button class="big" id="resumeBtn">Resume</button>
+    <button class="ghost" id="quitBtn">End run</button>
+  </div>
+</div>
+
+<div class="ov" id="overOv" hidden>
+  <div class="card">
+    <h2>Crashed</h2>
+    <div class="final" id="finalScore">0</div>
+    <div id="newBest"></div>
+    <div class="stats">
+      <div><b id="stLvl">1</b><span>Level</span></div>
+      <div><b id="stNear">0</b><span>Close calls</span></div>
+      <div><b id="stBest">0</b><span>Best</span></div>
+    </div>
+    <button class="big" id="againBtn">Fly again</button>
+    <button class="ghost" id="menuBtn">Menu</button>
+  </div>
+</div>
+
+<script type="module" src="./game/main.js"></script>
+</body>
+</html>
