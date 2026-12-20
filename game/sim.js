@@ -149,10 +149,15 @@ function genRow(s) {
   const P = cfg.patterns;
 
   if (kind !== 'scatter' && z >= p0 - P.clear && z < p1 + P.clear) {
-    if (z < p0 || z >= p1) { s.pat = null; s.lane = s.laneTarget = s.px + (rng() < 0.5 ? -12 : 12); s.genZ += cfg.field.rowGap; return; } // run-in / run-out
+    if (z < p0 || z >= p1) {
+      // run-in / run-out: hold the open lane still, and hand it over to/from the pattern's gap so the
+      // guaranteed path stays continuous across the switch (scatter lane -> first gap -> scatter lane)
+      if (s.pat) { s.lane = s.laneTarget = s.pat.gx; s.pat = null; }
+      s.genZ += cfg.field.rowGap; return;
+    }
 
     if (!s.pat || s.pat.level !== lv) {
-      s.pat = { level: lv, kind, anchor: s.px, gx: s.px, n: 0, phase: rng() * Math.PI * 2, z0: z };
+      s.pat = { level: lv, kind, anchor: s.lane, gx: s.lane, n: 0, phase: rng() * Math.PI * 2, z0: z };
     }
     const pat = s.pat;
     const tier = lv - 1;

@@ -41,8 +41,9 @@ test('flying straight into a cube crashes; nothing happens after', () => {
 
 test('large frame time cannot tunnel through a thin cube', () => {
   const s = createState(3);
-  s.speed = 82;
-  s.cubes.push({ id: -1, x: 0, z: 20, h: 0.8, kind: 'test', tint: 0, passed: false });
+  s.pz = CONFIG.level.length * 12; s.genZ = 1e12; // deep enough that speedAt() is at max
+  assert.equal(speedAt(s.pz), CONFIG.speed.max);
+  s.cubes.push({ id: -1, x: 0, z: s.pz + 20, h: 0.8, kind: 'test', tint: 0, passed: false });
   for (let i = 0; i < 40 && s.alive; i++) step(s, { steer: 0 }, 0.25); // clamped to 0.05, substepped
   assert.equal(s.alive, false);
 });
@@ -149,5 +150,22 @@ test('you cannot fly straight: no input crashes within a few seconds', () => {
     while (s.alive && t < 30) { step(s, { steer: 0 }, 1 / 60); t += 1 / 60; }
     assert.equal(s.alive, false, `seed ${seed} survived 30s without steering`);
     assert.ok(t - startSafe < 8, `seed ${seed}: straight flight lasted ${(t - startSafe).toFixed(1)}s past the start`);
+  }
+});
+
+test('the open lane hands over to the first wall gap and back (no unreachable switch)', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const s = createState(seed); s.laneLog = [];
+    for (s.pz = 0; s.pz < CONFIG.level.length * 5; s.pz += 40) fillField(s);
+    const L = CONFIG.level.length;
+    for (let lv = 1; lv < 5; lv++) {
+      const p0 = L * (lv + CONFIG.patterns.start), p1 = L * (lv + CONFIG.patterns.end);
+      const before = s.laneLog.filter((r) => r.z < p0).at(-1);
+      const walls = s.walls.filter((w) => w.z >= p0 && w.z < p1);
+      const after = s.laneLog.find((r) => r.z >= p1);
+      assert.equal(walls[0].gx, before.x, `seed ${seed} level ${lv + 1}: first gap starts on the lane`);
+      const reach = reachable(after.z - walls.at(-1).z, after.z, 0.5);
+      assert.ok(Math.abs(after.x - walls.at(-1).gx) <= reach + 1e-9, `seed ${seed} level ${lv + 1}: lane resumes from the last gap`);
+    }
   }
 });

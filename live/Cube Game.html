@@ -10100,13 +10100,15 @@ function genRow(s) {
   const P2 = cfg.patterns;
   if (kind !== "scatter" && z2 >= p0 - P2.clear && z2 < p1 + P2.clear) {
     if (z2 < p0 || z2 >= p1) {
-      s.pat = null;
-      s.lane = s.laneTarget = s.px + (rng() < 0.5 ? -12 : 12);
+      if (s.pat) {
+        s.lane = s.laneTarget = s.pat.gx;
+        s.pat = null;
+      }
       s.genZ += cfg.field.rowGap;
       return;
     }
     if (!s.pat || s.pat.level !== lv) {
-      s.pat = { level: lv, kind, anchor: s.px, gx: s.px, n: 0, phase: rng() * Math.PI * 2, z0: z2 };
+      s.pat = { level: lv, kind, anchor: s.lane, gx: s.lane, n: 0, phase: rng() * Math.PI * 2, z0: z2 };
     }
     const pat = s.pat;
     const tier = lv - 1;
